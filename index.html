@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ICCIT 2026 Check-in</title>
+<!-- QR decoder used when the browser has no built-in one (Windows/Linux Chrome, Firefox, iPhone Safari) -->
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<style>
+  :root { --navy:#0b2545; --blue:#0b4ea2; --grey:#5b6778; --line:#d7dde6; --bg:#f3f6fa;
+          --ok:#12805c; --okbg:#e3f6ee; --bad:#b42318; --badbg:#fde8e6; --warn:#a15c07; --warnbg:#fff3d6; --wait:#0b4ea2; --waitbg:#eaf1fb; }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  html, body { width:100%; max-width:100%; overflow-x:hidden; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; background:var(--bg); color:var(--navy); }
+  .wrap { width:100%; max-width:1100px; margin:0 auto; padding:10px; }
+  .narrow { max-width:520px; margin:0 auto; }
+  h1 { font-size:20px; margin:6px 0 2px; } .sub { color:var(--grey); font-size:13px; margin:0 0 12px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:10px; }
+  label { display:block; font-size:12px; font-weight:600; color:var(--grey); margin:10px 0 4px; text-transform:uppercase; letter-spacing:.04em; }
+  input, select { width:100%; font-size:16px; padding:11px 12px; border:1px solid var(--line); border-radius:9px; background:#fff; color:var(--navy); }
+  button { font-size:15px; font-weight:600; padding:11px 14px; min-height:46px; border-radius:9px; border:1px solid var(--blue);
+           background:var(--blue); color:#fff; cursor:pointer; touch-action:manipulation; }
+  button.ghost { background:#fff; color:var(--blue); } button.small { font-size:13px; padding:6px 10px; min-height:36px; }
+  button:disabled { opacity:.5; }
+  .row { display:flex; gap:8px; align-items:center; } .row > * { flex:1; min-width:0; }
+  .msg { font-size:14px; margin-top:10px; min-height:18px; } .msg.err { color:var(--bad); }
+  .hide { display:none !important; }
+  .purposes { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .purposes button { padding:18px 10px; font-size:18px; min-height:68px; }
+  .bar { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }
+  .pill { background:var(--navy); color:#fff; border-radius:999px; padding:6px 12px; font-weight:700; font-size:15px; }
+  .who { font-size:13px; color:var(--grey); flex:1; }
+  .banner { background:var(--warnbg); border:1px solid #f0c36d; color:#6b4304; border-radius:10px; padding:10px 12px; font-size:14px; margin-bottom:10px; }
+  .banner a { color:#6b4304; font-weight:700; }
+  /* scan layout: camera left, result right on wide screens; stacked on phones */
+  .scan-grid { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap:10px; align-items:start; }
+  @media (max-width:820px) { .scan-grid { grid-template-columns:1fr; } }
+  #reader { position:relative; width:100%; aspect-ratio:1/1; max-height:62vh; border-radius:10px; overflow:hidden; background:#0b1220; }
+  #video { width:100%; height:100%; object-fit:cover; display:block; }
+  #video.mirror { transform:scaleX(-1); }
+  #reader .frame { position:absolute; inset:10%; border:3px solid rgba(255,255,255,.9); border-radius:16px; pointer-events:none; }
+  #reader.hit .frame { border-color:#34d399; }
+  #reader .idle { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#cbd5e1; font-size:15px; text-align:center; padding:20px; }
+  .camctl { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; } .camctl > * { flex:1 1 140px; }
+  #result { border-radius:12px; padding:16px; border:3px solid var(--line); background:#fff; min-height:220px; }
+  #result.ok { border-color:var(--ok); background:var(--okbg); } #result.bad { border-color:var(--bad); background:var(--badbg); }
+  #result.warn { border-color:var(--warn); background:var(--warnbg); } #result.wait { border-color:var(--wait); background:var(--waitbg); }
+  .verdict { font-size:26px; font-weight:800; margin:0 0 4px; letter-spacing:.01em; }
+  .ok .verdict { color:var(--ok); } .bad .verdict { color:var(--bad); } .warn .verdict { color:var(--warn); } .wait .verdict { color:var(--wait); }
+  .detail { font-size:16px; font-weight:600; margin:4px 0 6px; }
+  .pname { font-size:26px; font-weight:800; margin:10px 0 2px; line-height:1.2; } .pinst { font-size:15px; color:var(--grey); }
+  .facts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-top:12px; }
+  .fact { background:#fff; border:1px solid var(--line); border-radius:8px; padding:7px 10px; }
+  .fact span { display:block; font-size:11px; color:var(--grey); text-transform:uppercase; letter-spacing:.05em; }
+  .fact b { font-size:16px; }
+  .pname, .pinst, .detail, .fact b { overflow-wrap:anywhere; }
+  table.st { width:100%; border-collapse:collapse; margin-top:12px; font-size:14px; background:#fff; border-radius:8px; overflow:hidden; }
+  table.st td { padding:7px 10px; border-top:1px solid var(--line); } table.st td:last-child { text-align:right; }
+  table.st tr.cur td { font-weight:700; }
+  .yes { color:var(--ok); font-weight:700; } .no { color:var(--grey); }
+  .count { font-size:14px; color:var(--grey); margin:8px 2px; }
+  .recent { font-size:13px; } .recent div { display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-top:1px solid var(--line); }
+  .tag { font-weight:700; white-space:nowrap; } .tag.OK { color:var(--ok); } .tag.DUPLICATE, .tag.NOTFOUND, .tag.INVALID, .tag.ERROR { color:var(--bad); }
+  .tag.WRONGBOOTH, .tag.RETRY { color:var(--warn); } .tag.SAVING { color:var(--wait); }
+  @media (max-width:430px) { .wrap { padding:8px; } .card { padding:12px; } .purposes { grid-template-columns:1fr; }
+    .verdict { font-size:22px; } .pname { font-size:22px; } #result { padding:12px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 1. sign in -->
+  <div id="s-login" class="hide narrow">
+    <h1>ICCIT 2026 Check-in</h1><p class="sub">Volunteer sign-in</p>
+    <div class="card">
+      <div id="step-email">
+        <label for="email">Your email</label><input id="email" type="email" autocomplete="email" inputmode="email">
+        <div style="margin-top:12px"><button id="btn-otp" style="width:100%">Send sign-in code</button></div>
+      </div>
+      <div id="step-code" class="hide">
+        <p class="sub" id="sent-to"></p>
+        <label for="otp">6-digit code</label><input id="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+        <label for="vname">Your name</label><input id="vname" autocomplete="name">
+        <label for="vshort">Short name (2-6 letters, saved with every scan)</label><input id="vshort" maxlength="6" autocapitalize="characters">
+        <div class="row" style="margin-top:12px"><button id="btn-back" class="ghost">Back</button><button id="btn-verify">Sign in</button></div>
+      </div>
+      <div class="msg" id="login-msg"></div>
+    </div>
+  </div>
+
+  <!-- 2. choose booth and purpose -->
+  <div id="s-setup" class="hide narrow">
+    <div class="bar"><h1 style="flex:1">What are you scanning for?</h1><button id="btn-out" class="ghost small">Sign out</button></div>
+    <p class="sub" id="hello"></p>
+    <div class="card">
+      <label for="booth">Your booth (checked at Registration)</label>
+      <select id="booth"></select>
+      <label>Purpose</label>
+      <div class="purposes" id="purposes"></div>
+      <div class="msg" id="setup-msg"></div>
+    </div>
+  </div>
+
+  <!-- 3. scan -->
+  <div id="s-scan" class="hide">
+    <div class="bar">
+      <span class="pill" id="cur-purpose"></span>
+      <span class="who" id="cur-who"></span>
+      <button id="btn-change" class="ghost small">Change</button>
+    </div>
+    <div id="cam-banner" class="banner hide"></div>
+    <div class="scan-grid">
+      <div>
+        <div class="card" style="padding:10px">
+          <div id="reader"><video id="video" playsinline muted autoplay></video><div class="frame"></div>
+            <div class="idle" id="cam-idle">Tap "Start camera" and hold the QR code inside the frame.</div></div>
+          <div class="camctl">
+            <button id="btn-cam">Start camera</button>
+            <select id="cam-select" class="hide" aria-label="Camera"></select>
+            <button id="btn-torch" class="ghost hide">Light</button>
+            <button id="btn-photo" class="ghost">Photo of QR</button>
+          </div>
+          <input id="photo" type="file" accept="image/*" capture="environment" class="hide">
+          <p class="count hide" id="cam-msg" style="color:var(--bad)"></p>
+        </div>
+        <div class="card" style="padding:10px">
+          <div class="row">
+            <input id="manual" placeholder="Type Reg Code" maxlength="6" autocapitalize="characters" autocomplete="off" style="flex:2">
+            <button id="btn-manual" class="ghost">Check</button>
+          </div>
+          <p class="count" id="hint" style="margin:8px 0 0">Handheld USB/Bluetooth scanner: just scan, no need to click anything.</p>
+        </div>
+      </div>
+      <div>
+        <div id="result"><p class="sub" style="margin:0">Ready. Scan a printed card or an e-ID.</p></div>
+        <p class="count" id="counter"></p>
+        <div class="card"><b>Recent scans on this device</b><div class="recent" id="recent"></div></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+<script>
+(function () {
+  /* ===== settings ===== */
+  // Standalone page only: paste the web app URL (ends in /exec). It can also be given as ?api=... in the link.
+  var API_URL = 'https://script.google.com/macros/s/AKfycbzFcrPqY_TL_sAcROSaIMUISlEEOlJRmbzVAvCKFX2Isi_SI9vcIY7zsBaX3eCiGQff/exec';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var HOSTED = !!(typeof google !== 'undefined' && google.script && google.script.run);   // true inside Apps Script
+  var state = { token: '', config: null, purpose: '', booth: '', roster: {}, rosterPurposes: [],
+                last: {}, seenAt: 0, stream: null, track: null, camOn: false, tick: null, torch: false,
+                current: null, items: [], email: '' };
+
+  function save(k, v) { try { localStorage.setItem('iccit_' + k, v); } catch (e) {} }
+  function load(k) { try { return localStorage.getItem('iccit_' + k) || ''; } catch (e) { return ''; } }
+  if (!HOSTED) {
+    try { var q = new URLSearchParams(location.search).get('api'); if (q && /^https:\/\/script\.google\.com\//.test(q)) save('api', q); } catch (e) {}
+    if (API_URL.indexOf('https://') !== 0 && load('api')) API_URL = load('api');
+  }
+
+  /* ===== server calls ===== */
+  function call(fn) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    if (!HOSTED) {
+      if (API_URL.indexOf('https://') !== 0) return Promise.reject(new Error('the web app URL is not set in this page'));
+      var ctl = window.AbortController ? new AbortController() : null;
+      var timer = ctl ? setTimeout(function () { ctl.abort(); }, 25000) : null;
+      return fetch(API_URL, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ fn: fn, args: args }), signal: ctl ? ctl.signal : undefined })
+        .then(function (r) { if (timer) clearTimeout(timer); if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+        .then(function (t) {
+          try { return JSON.parse(t); }
+          catch (e) { throw new Error('the web app sent a page instead of data. In Apps Script, the deployment must be "Who has access: Anyone" (not only your organisation), deployed as a New version'); }
+        });
+    }
+    return new Promise(function (resolve, reject) {
+      var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      r[fn].apply(r, args);
+    });
+  }
+  function show(id) { ['s-login', 's-setup', 's-scan'].forEach(function (s) { $(s).classList.toggle('hide', s !== id); }); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function rid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+
+  /* ===== sign in ===== */
+  function loginMsg(t, err) { $('login-msg').textContent = t || ''; $('login-msg').className = 'msg' + (err ? ' err' : ''); }
+  $('btn-otp').onclick = function () {
+    var email = $('email').value.trim().toLowerCase();
+    if (!email) return loginMsg('Enter your email.', true);
+    $('btn-otp').disabled = true; loginMsg('Sending code...');
+    call('requestOtp', email).then(function (r) {
+      $('btn-otp').disabled = false;
+      if (!r.ok) return loginMsg(r.msg, true);
+      state.email = email; save('email', email); loginMsg('');
+      $('sent-to').textContent = 'We emailed a code to ' + email + '. It is valid for 10 minutes.';
+      $('vname').value = load('name'); $('vshort').value = load('short');
+      $('step-email').classList.add('hide'); $('step-code').classList.remove('hide'); $('otp').focus();
+    }).catch(function (e) { $('btn-otp').disabled = false; loginMsg('Could not send: ' + e.message, true); });
+  };
+  $('email').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btn-otp').click(); });
+  $('btn-back').onclick = function () { $('step-code').classList.add('hide'); $('step-email').classList.remove('hide'); loginMsg(''); };
+  $('btn-verify').onclick = function () {
+    var name = $('vname').value.trim(), sh = $('vshort').value.trim().toUpperCase();
+    if (!/^\d{6}$/.test($('otp').value.trim())) return loginMsg('Enter the 6-digit code.', true);
+    if (!name || sh.length < 2) return loginMsg('Enter your name and a short name (2-6 letters).', true);
+    $('btn-verify').disabled = true; loginMsg('Checking...');
+    call('verifyOtp', state.email, $('otp').value.trim(), name, sh).then(function (r) {
+      $('btn-verify').disabled = false;
+      if (!r.ok) return loginMsg(r.msg, true);
+      state.token = r.token; save('token', r.token); save('name', name); save('short', sh);
+      loginMsg(''); enterSetup(r.config);
+    }).catch(function (e) { $('btn-verify').disabled = false; loginMsg('Error: ' + e.message, true); });
+  };
+
+  /* ===== choose booth and purpose ===== */
+  function enterSetup(config) {
+    state.config = config; stopCam(); clearInterval(state.poll);
+    $('hello').textContent = 'Signed in as ' + config.user.name + ' (' + config.user.short + ')';
+    var b = $('booth'), saved = load('booth');
+    b.innerHTML = '<option value="">Not at a booth (lunch, dinner, help desk)</option>' + config.booths.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('');
+    if (config.booths.indexOf(saved) >= 0) b.value = saved;
+    var box = $('purposes'); box.innerHTML = '';
+    config.purposes.forEach(function (p) {
+      var btn = document.createElement('button'); btn.textContent = p;
+      btn.onclick = function () { enterScan(p); }; box.appendChild(btn);
+    });
+    $('setup-msg').textContent = config.purposes.length ? '' : 'No purpose is open. Ask the admin to enable one in the Settings tab.';
+    show('s-setup');
+  }
+  $('btn-out').onclick = function () {
+    var t = state.token; state.token = ''; save('token', '');
+    if (t) call('signOut', t).catch(function () {});
+    $('step-code').classList.add('hide'); $('step-email').classList.remove('hide'); $('otp').value = '';
+    $('email').value = load('email'); show('s-login');
+  };
+  $('btn-change').onclick = function () {
+    stopCam(); call('getConfig', state.token).then(function (r) { r.ok ? enterSetup(r.config) : sessionEnded(); })
+      .catch(function () { enterSetup(state.config); });
+  };
+  function sessionEnded() { state.token = ''; save('token', ''); stopCam(); clearInterval(state.poll); show('s-login'); loginMsg('Your session has ended. Sign in again.', true); }
+
+  /* ===== roster (for instant display) and progress ===== */
+  function loadRoster() {
+    return call('getRoster', state.token).then(function (r) {
+      if (!r || !r.ok) { if (r && r.status === 'SESSION') sessionEnded(); return; }
+      var map = {};
+      r.rows.forEach(function (x) {
+        var st = {}; r.purposes.forEach(function (p, i) { st[p] = x[6 + i] || ''; });
+        map[x[0]] = { code: x[0], card: x[1], name: x[2], institution: x[3], role: x[4], booth: x[5], st: st };
+      });
+      state.roster = map; state.rosterPurposes = r.purposes;
+    }).catch(function () {});
+  }
+  function loadStats() {
+    return call('getStats', state.token, state.purpose, state.booth).then(function (r) {
+      if (!r || !r.ok) return;
+      $('counter').textContent = r.purpose + ': ' + r.done + ' of ' + r.total + ' done' +
+        (state.booth && r.boothTotal ? ' · ' + state.booth + ': ' + r.boothDone + ' of ' + r.boothTotal : '');
+    }).catch(function () {});
+  }
+
+  /* ===== scan screen ===== */
+  function enterScan(purpose) {
+    state.purpose = purpose; state.booth = $('booth').value; save('booth', state.booth); state.last = {};
+    $('cur-purpose').textContent = purpose;
+    $('cur-who').textContent = state.config.user.short + (state.booth ? ' · ' + state.booth : '');
+    $('result').className = ''; $('result').innerHTML = '<p class="sub" style="margin:0">Ready. Scan a printed card or an e-ID.</p>';
+    $('counter').textContent = '';
+    var bn = $('cam-banner');
+    if (HOSTED) {
+      bn.innerHTML = 'Google blocks the live camera on this page. Use a handheld scanner, type the code, or "Photo of QR".' +
+        (state.config.scannerUrl ? ' For the live camera, open <a href="' + esc(state.config.scannerUrl) + '" target="_blank" rel="noopener">the scanner page</a>.' : '');
+      bn.classList.remove('hide');
+    } else bn.classList.add('hide');
+    show('s-scan');
+    try { document.activeElement.blur(); } catch (e) {}
+    loadRoster(); loadStats();
+    clearInterval(state.poll); state.poll = setInterval(function () { loadRoster(); loadStats(); }, 30000);
+    if (!HOSTED && load('camOn') === '1') startCam();
+  }
+
+  function extract(raw) {
+    var m = /regCode\s*[=:]\s*([A-Za-z0-9]{6})(?![A-Za-z0-9])/.exec(String(raw));
+    if (m) return m[1].toUpperCase();
+    var t = String(raw).trim();
+    return /^[A-Za-z0-9]{6}$/.test(t) ? t.toUpperCase() : null;
+  }
+
+  function beep(good) {
+    try {
+      var C = window.AudioContext || window.webkitAudioContext; state.ac = state.ac || new C();
+      var o = state.ac.createOscillator(), g = state.ac.createGain();
+      o.frequency.value = good ? 880 : 220; o.type = good ? 'sine' : 'square'; g.gain.value = 0.15;
+      o.connect(g); g.connect(state.ac.destination); o.start(); o.stop(state.ac.currentTime + (good ? 0.12 : 0.45));
+    } catch (e) {}
+    try { if (navigator.vibrate) navigator.vibrate(good ? 60 : [120, 80, 120]); } catch (e) {}
+  }
+
+  function personHtml(p) {
+    if (!p) return '';
+    var f = [['Role', p.role], ['Booth', p.booth || '—'], ['Card code', p.card], ['Reg Code', p.code]]
+      .map(function (x) { return '<div class="fact"><span>' + x[0] + '</span><b>' + esc(x[1]) + '</b></div>'; }).join('');
+    return '<div class="pname">' + esc(p.name) + '</div><div class="pinst">' + esc(p.institution) + '</div><div class="facts">' + f + '</div>';
+  }
+  function statusHtml(list) {
+    if (!list || !list.length) return '';
+    return '<table class="st">' + list.map(function (s) {
+      return '<tr class="' + (s.purpose === state.purpose ? 'cur' : '') + '"><td>' + esc(s.purpose) + '</td><td>' +
+        (s.value ? '<span class="yes">✓ ' + esc(s.value) + '</span>' : '<span class="no">not yet</span>') + '</td></tr>';
+    }).join('') + '</table>';
+  }
+  function localStatuses(p) { return state.rosterPurposes.map(function (x) { return { purpose: x, value: (p.st || {})[x] || '' }; }); }
+
+  /** Draws the big result panel for the item currently on screen. */
+  function paint(it) {
+    var box = $('result'), h = '', cls = 'wait', r = it.res;
+    if (!r) {
+      var p = it.local;
+      if (p) {
+        h = '<p class="verdict">' + (it.retry ? 'NOT SAVED YET — retrying…' : 'Saving…') + '</p>' + personHtml(p) + statusHtml(localStatuses(p));
+        if (it.retry) cls = 'warn';
+      } else h = '<p class="verdict">Checking ' + esc(it.code) + '…</p>';
+    } else if (r.status === 'OK') {
+      cls = r.note ? 'warn' : 'ok';
+      h = '<p class="verdict">✓ ' + esc(r.purpose) + ' recorded</p>' + (r.note ? '<div class="detail">' + esc(r.note) + '</div>' : '') +
+          personHtml(r.person) + statusHtml(r.statuses);
+    } else if (r.status === 'DUPLICATE') {
+      cls = 'bad';
+      h = '<p class="verdict">✗ ALREADY SCANNED</p><div class="detail">' + esc(r.purpose) + ' was already recorded: ' + esc(r.prev) + '</div>' +
+          personHtml(r.person) + statusHtml(r.statuses);
+    } else if (r.status === 'WRONGBOOTH') {
+      cls = 'warn';
+      h = '<p class="verdict">WRONG BOOTH — send to ' + esc(r.person.booth) + '</p><div class="detail">Not recorded.</div>' + personHtml(r.person) +
+          '<div style="margin-top:10px"><button id="btn-force" class="ghost small">Record here anyway</button></div>';
+    } else {
+      cls = 'bad';
+      var title = { NOTFOUND: '✗ NOT FOUND', INVALID: '✗ NOT AN ICCIT CODE', CLOSED: 'PURPOSE CLOSED', BUSY: 'BUSY — SCAN AGAIN' }[r.status] || 'TRY AGAIN';
+      h = '<p class="verdict">' + title + '</p><div class="detail">' + esc(r.msg || '') + '</div>';
+    }
+    box.className = cls; box.innerHTML = h;
+    if (r && r.status === 'WRONGBOOTH') $('btn-force').onclick = function () { submit(r.person.code, true); };
+  }
+
+  function paintRecent() {
+    var rec = $('recent'); rec.innerHTML = '';
+    state.items.slice(0, 8).forEach(function (it) {
+      var st = it.res ? it.res.status : (it.retry ? 'RETRY' : 'SAVING');
+      var name = (it.res && it.res.person) ? it.res.person.name : (it.local ? it.local.name : it.code);
+      var d = document.createElement('div');
+      d.innerHTML = '<span>' + it.time + ' · ' + esc(name) + '</span><span class="tag ' + st + '">' + st + '</span>';
+      rec.appendChild(d);
+    });
+  }
+
+  function send(it) {
+    call('scan', state.token, it.purpose, it.code, it.booth, it.force, it.id).then(function (r) {
+      if (r.status === 'SESSION') return sessionEnded();
+      if (r.status === 'BUSY') throw new Error('busy');
+      it.res = r; it.retry = false;
+      if (r.person && state.roster[r.person.code] && r.statuses) r.statuses.forEach(function (s) { state.roster[r.person.code].st[s.purpose] = s.value; });
+      if (r.status === 'OK') loadStatsSoon();
+      if (state.current === it) { paint(it); beep(r.status === 'OK' && !r.note); }
+      paintRecent();
+    }).catch(function () {
+      it.tries = (it.tries || 0) + 1; it.retry = true;
+      if (state.current === it) paint(it);
+      paintRecent();
+      if (it.tries <= 20) setTimeout(function () { send(it); }, Math.min(1500 * it.tries, 8000));   // same id, so no double record
+      else { it.res = { status: 'ERROR', code: it.code, msg: 'Could not reach the server. Check the internet and scan again.' }; if (state.current === it) paint(it); paintRecent(); }
+    });
+  }
+  var statsTimer = null;
+  function loadStatsSoon() { clearTimeout(statsTimer); statsTimer = setTimeout(loadStats, 2500); }
+
+  /** Every input path (camera, handheld scanner, typing, photo) ends here. */
+  function submit(raw, force) {
+    if ($('s-scan').classList.contains('hide')) return;
+    var code = extract(raw);
+    if (!code) { var bad = { code: '', res: { status: 'INVALID', msg: 'This is not an ICCIT 2026 QR code.' }, time: new Date().toLocaleTimeString() };
+      state.current = bad; paint(bad); beep(false); return; }
+    var now = Date.now();
+    if (!force && state.last.code === code && now - state.last.at < 4000) return;   // same card read twice in a row
+    state.last = { code: code, at: now }; state.seenAt = now;
+    var it = { id: rid(), code: code, purpose: state.purpose, booth: state.booth, force: !!force, local: state.roster[code] || null,
+               res: null, time: new Date().toLocaleTimeString() };
+    state.items.unshift(it); if (state.items.length > 30) state.items.pop();
+    state.current = it; paint(it); paintRecent();
+    $('reader').classList.add('hit'); setTimeout(function () { $('reader').classList.remove('hit'); }, 400);
+    send(it);
+  }
+
+  /* ===== camera ===== */
+  var detector = null;
+  try { if ('BarcodeDetector' in window) detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { detector = null; }
+  var canvas = document.createElement('canvas'), cctx = canvas.getContext('2d', { willReadFrequently: true });
+  var isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+
+  function jsqrRead() {
+    if (typeof jsQR === 'undefined') return null;
+    var d = cctx.getImageData(0, 0, canvas.width, canvas.height);
+    var r = jsQR(d.data, canvas.width, canvas.height, { inversionAttempts: 'dontInvert' });
+    return r && r.data ? r.data : null;
+  }
+  function readCanvas() {
+    if (!detector) return Promise.resolve(jsqrRead());
+    return detector.detect(canvas).then(function (r) { return r && r.length ? r[0].rawValue : jsqrRead(); }).catch(function () { return jsqrRead(); });
+  }
+  function camMsg(t) { $('cam-msg').textContent = t || ''; $('cam-msg').classList.toggle('hide', !t); }
+  function stopCam() {
+    state.camOn = false; clearTimeout(state.tick);
+    if (state.stream) { state.stream.getTracks().forEach(function (t) { t.stop(); }); state.stream = null; state.track = null; }
+    $('video').srcObject = null; $('cam-idle').classList.remove('hide'); $('btn-cam').textContent = 'Start camera';
+    $('btn-torch').classList.add('hide'); state.torch = false;
+  }
+  function tick() {
+    if (!state.camOn) return;
+    var v = $('video'), w = v.videoWidth, h = v.videoHeight;
+    if (!w || !h || v.readyState < 2) { state.tick = setTimeout(tick, 60); return; }
+    var side = Math.min(w, h), out = Math.min(side, 900);          // the centre square, which is what the frame shows
+    canvas.width = out; canvas.height = out;
+    cctx.drawImage(v, (w - side) / 2, (h - side) / 2, side, side, 0, 0, out, out);
+    readCanvas().then(function (text) {
+      if (text && state.camOn) {
+        var code = extract(text), now = Date.now();
+        // the same card held in front of the camera is one scan; it must leave the view for 2.5 s to count again
+        var same = code && code === state.last.code && now - state.seenAt < 2500;
+        if (code) state.seenAt = now;
+        if (!same) submit(text);
+      }
+      state.tick = setTimeout(tick, text ? 200 : 30);
+    });
+  }
+  function fillCameras() {
+    if (!navigator.mediaDevices.enumerateDevices) return;
+    navigator.mediaDevices.enumerateDevices().then(function (list) {
+      var cams = list.filter(function (d) { return d.kind === 'videoinput'; });
+      var sel = $('cam-select'), cur = state.track && state.track.getSettings ? state.track.getSettings().deviceId : '';
+      if (cams.length < 2) { sel.classList.add('hide'); return; }
+      sel.innerHTML = cams.map(function (c, i) { return '<option value="' + esc(c.deviceId) + '">' + esc(c.label || ('Camera ' + (i + 1))) + '</option>'; }).join('');
+      if (cur) sel.value = cur;
+      sel.classList.remove('hide');
+    }).catch(function () {});
+  }
+  function startCam() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+      return camMsg(location.protocol !== 'https:' ? 'The camera needs an https:// page.' : 'This browser cannot open the camera. Use "Photo of QR" or type the code.');
+    if (!detector && typeof jsQR === 'undefined') return camMsg('The QR reader did not load. Check the internet connection and reload the page.');
+    camMsg(''); stopCam();
+    var dev = load('camId');
+    var video = { width: { ideal: 1280 }, height: { ideal: 720 } };
+    if (dev) video.deviceId = { exact: dev }; else video.facingMode = { ideal: 'environment' };
+    navigator.mediaDevices.getUserMedia({ audio: false, video: video })
+      .catch(function (e) {               // saved camera gone: fall back to any camera
+        if (dev) { save('camId', ''); return navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' } } }); }
+        throw e;
+      })
+      .then(function (stream) {
+        state.stream = stream; state.track = stream.getVideoTracks()[0];
+        var v = $('video'); v.srcObject = stream;
+        var fm = state.track.getSettings ? state.track.getSettings().facingMode : '';
+        v.classList.toggle('mirror', fm === 'user' || (!fm && !isMobile));      // laptop webcams look natural mirrored
+        $('cam-idle').classList.add('hide'); state.camOn = true; $('btn-cam').textContent = 'Stop camera'; save('camOn', '1');
+        var p = v.play(); if (p && p.catch) p.catch(function () {});
+        try { var caps = state.track.getCapabilities ? state.track.getCapabilities() : {}; $('btn-torch').classList.toggle('hide', !caps.torch); } catch (e) {}
+        fillCameras(); tick();
+      })
+      .catch(function (e) {
+        var n = e && e.name ? e.name : String(e);
+        camMsg(HOSTED ? 'Google blocks the live camera inside this page. Use the scanner page link above, a handheld scanner, or "Photo of QR".'
+          : n === 'NotAllowedError' ? 'Camera permission was refused. Allow the camera for this site in the browser settings, then tap Start camera.'
+          : n === 'NotFoundError' ? 'No camera found on this device. Use "Photo of QR", a handheld scanner, or type the code.'
+          : n === 'NotReadableError' ? 'The camera is being used by another app or tab. Close it and try again.'
+          : 'Camera not available (' + n + ').');
+      });
+  }
+  $('btn-cam').onclick = function () { if (state.camOn) { stopCam(); save('camOn', ''); } else startCam(); };
+  $('cam-select').onchange = function () { save('camId', this.value); startCam(); };
+  $('btn-torch').onclick = function () {
+    if (!state.track) return; state.torch = !state.torch;
+    state.track.applyConstraints({ advanced: [{ torch: state.torch }] }).catch(function () { state.torch = false; });
+    $('btn-torch').textContent = state.torch ? 'Light off' : 'Light';
+  };
+
+  /* photo fallback: the phone takes a picture, then the QR is read from it (works even where the live camera is blocked) */
+  $('btn-photo').onclick = function () { $('photo').click(); };
+  function loadImage(file) {
+    if (window.createImageBitmap) return createImageBitmap(file);
+    return new Promise(function (res, rej) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = rej; im.src = URL.createObjectURL(file); });
+  }
+  $('photo').onchange = function () {
+    var f = this.files && this.files[0]; this.value = '';
+    if (!f) return;
+    loadImage(f).then(function (img) {
+      var sizes = [1600, 1000, 2400, 700], i = 0;
+      function next() {
+        if (i >= sizes.length) return null;
+        var k = Math.min(1, sizes[i++] / Math.max(img.width, img.height));
+        canvas.width = Math.round(img.width * k); canvas.height = Math.round(img.height * k);
+        cctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        return readCanvas().then(function (t) { return t || next(); });
+      }
+      return next();
+    }).then(function (text) {
+      if (text) submit(text, false);
+      else { var it = { code: '', res: { status: 'INVALID', msg: 'No QR code found in the photo. Hold the phone closer and steady, then try again.' } }; state.current = it; paint(it); beep(false); }
+    }).catch(function () { var it = { code: '', res: { status: 'INVALID', msg: 'Could not read that photo. Try again.' } }; state.current = it; paint(it); });
+  };
+
+  /* typing */
+  $('btn-manual').onclick = function () { var v = $('manual').value; $('manual').value = ''; $('manual').blur(); state.last = {}; submit(v, false); };
+  $('manual').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('btn-manual').click(); } });
+
+  /* handheld (keyboard-type) scanner: it types the QR text very fast, then Enter */
+  var buf = '', bufTimer = null;
+  document.addEventListener('keydown', function (e) {
+    if ($('s-scan').classList.contains('hide')) return;
+    var tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Enter') { buf += '\n'; e.preventDefault(); }
+    else if (e.key && e.key.length === 1) { buf += e.key; if (e.key === ' ') e.preventDefault(); }
+    else return;
+    if (buf.length > 800) buf = buf.slice(-800);
+    clearTimeout(bufTimer);
+    bufTimer = setTimeout(function () {
+      var text = buf; buf = '';
+      var m = /regCode\s*[=:]\s*([A-Za-z0-9]{6})(?![A-Za-z0-9])/.exec(text);
+      if (m) { state.last = {}; submit(m[0], false); }
+      else if (/^[A-Za-z0-9]{6}$/.test(text.trim())) { state.last = {}; submit(text.trim(), false); }
+    }, 120);
+  });
+
+  /* stop the camera when the page is hidden, restart when it comes back (saves battery, frees the camera) */
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { if (state.camOn) { stopCam(); state.resume = true; } }
+    else if (state.resume && !$('s-scan').classList.contains('hide')) { state.resume = false; startCam(); }
+  });
+
+  /* ===== start ===== */
+  $('email').value = load('email');
+  if (!HOSTED && API_URL.indexOf('https://') !== 0) {
+    show('s-login'); loginMsg('Setup needed: this page does not know the web app URL. Open it with ?api=<your /exec URL> or set API_URL in the file.', true);
+    return;
+  }
+  var tok = load('token');
+  if (tok) {
+    call('getConfig', tok).then(function (r) { if (r.ok) { state.token = tok; enterSetup(r.config); } else { save('token', ''); show('s-login'); } })
+      .catch(function () { show('s-login'); loginMsg('Cannot reach the server. Check the internet connection and reload.', true); });
+  } else { show('s-login'); }
+})();
+</script>
+</body>
+</html>
